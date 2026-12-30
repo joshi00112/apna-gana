@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Apna Gaana</title>
+<meta name="claude:search" content="A neon music player. Import audio files from your device, make playlists and play them on repeat. Songs stay in this browser.">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef3f2;--card:#fff;--ink:#10272b;--mute:#557074;--acc:#f2a900;--line:#cfdcda;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0d2226;--card:#153237;--ink:#eaf5f3;--mute:#9bb8b8;--line:#28484d}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0d2226;--card:#153237;--ink:#eaf5f3;--mute:#9bb8b8;--line:#28484d}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.4 "Baloo 2",system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px 16px 190px}
+h1{font-weight:800;font-size:2.4rem;margin:0}
+p{color:var(--mute);margin:4px 0 16px}
+button,select,.btn{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer}
+.main{background:var(--acc);border-color:var(--acc);color:#10272b}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.bar select{flex:1;min-width:140px}
+ul{list-style:none;padding:0;margin:0}
+li{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
+li .n{flex:1;min-width:0;text-align:left;background:none;border:0;overflow-wrap:anywhere}
+li.on .n{font-weight:800;box-shadow:inset 4px 0 var(--acc)}
+footer{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:4px solid var(--acc);padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));text-align:center}
+audio{width:100%;max-width:600px}
+textarea{width:100%;height:120px}
+input[type=file]{position:absolute;opacity:0;width:1px}
+:root,:root:not([data-theme=light]),:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark;--bg:#0b0620;--card:#ffffff14;--ink:#f6f2ff;--mute:#b9aee0;--acc:#00f0ff;--line:#ffffff30}
+body{min-height:100vh;background:radial-gradient(circle at 0 0,#ff2bd655,transparent 45%),radial-gradient(circle at 100% 40%,#00f0ff44,transparent 45%),radial-gradient(circle at 20% 100%,#7a3cff66,transparent 50%),var(--bg) fixed}
+main{padding-bottom:260px}
+h1{font-size:3rem;color:#fff;text-shadow:0 0 8px #ff2bd6,0 0 28px #ff2bd6}
+button,select,.btn{border-radius:99px;backdrop-filter:blur(14px);box-shadow:inset 0 1px #ffffff55;transition:transform .15s,box-shadow .2s}
+button:hover,.btn:hover{box-shadow:0 0 14px var(--acc)}
+button:active,.btn:active{transform:scale(.93)}
+option{color:#000}
+.main{background:linear-gradient(90deg,#ff2bd6,#7a3cff);border:0;color:#fff;box-shadow:0 0 20px #ff2bd6aa}
+li{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:8px;margin-bottom:8px}
+li.on{border-color:var(--acc);box-shadow:0 0 18px #00f0ff88}
+li.on .n{box-shadow:none;color:var(--acc)}
+footer{background:#170d38d9;backdrop-filter:blur(20px);border-top:1px solid var(--acc);border-radius:28px 28px 0 0;box-shadow:0 -6px 30px #00f0ff55}
+#disc{width:54px;height:54px;margin:0 auto 4px;border-radius:50%;background:radial-gradient(circle,#0b0620 12%,#fff 14% 18%,transparent 20%),conic-gradient(#ff2bd6,#7a3cff,#00f0ff,#ff2bd6);box-shadow:0 0 22px #ff2bd6;animation:spin 3s linear infinite paused}
+.playing #disc{animation-play-state:running}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#disc{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>Apna Gaana</h1>
+<p>Your songs, your playlists, no ads.</p>
+<div class="bar">
+<label class="btn main">Import songs<input type="file" id="file" accept="audio/*" multiple></label>
+</div>
+<div class="bar">
+<select id="pl" aria-label="Playlist"></select>
+<input id="name" placeholder="New playlist name" class="btn">
+<button id="make">Create playlist</button>
+<button id="drop">Delete playlist</button>
+</div>
+<p id="msg" role="status"></p>
+<ul id="list"></ul>
+</main>
+<footer>
+<div id="disc" aria-hidden="true"></div>
+<div id="now">Choose a song</div>
+<audio id="au" controls></audio>
+<div><button id="prev">Previous</button> <button id="next">Next</button> <button id="rep">Repeat: All</button></div>
+</footer>
+<script>
+const $=id=>document.getElementById(id);
+let db,songs=[],lists=[],view='all',queue=[],cur=null,url;
+const say=t=>$('msg').textContent=t;
+const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const store=(s,m='readonly')=>db.transaction(s,m).objectStore(s);
+async function put(s,v,k){if(!db)return;try{await req(store(s,'readwrite').put(v,k))}catch(e){say('Could not save. Storage may be full.')}}
+const saveLists=()=>put('meta',lists,'lists');
+function visible(){
+  if(view==='all')return songs;
+  const l=lists.find(x=>x.id===view);
+  return l.ids.map(i=>songs.find(s=>s.id===i)).filter(Boolean);
+}
+function btn(text,fn,cls){const b=document.createElement('button');b.textContent=text;b.onclick=fn;if(cls)b.className=cls;return b}
+function render(){
+  $('pl').replaceChildren(new Option('All songs','all'),...lists.map(l=>new Option(l.name,l.id)));
+  $('pl').value=view;
+  $('drop').hidden=view==='all';
+  const items=visible().map(s=>{
+    const li=document.createElement('li');
+    if(s.id===cur)li.className='on';
+    li.append(btn(s.name,()=>{queue=visible().map(x=>x.id);play(s.id)},'n'));
+    if(view==='all'){
+      if(lists.length){
+        const sel=document.createElement('select');
+        sel.setAttribute('aria-label','Add to playlist');
+        sel.append(new Option('Add',''),...lists.map(l=>new Option(l.name,l.id)));
+        sel.onchange=()=>{const l=lists.find(x=>x.id===sel.value);if(!l.ids.includes(s.id))l.ids.push(s.id);saveLists();say('Added to '+l.name);sel.value=''};
+        li.append(sel);
+      }
+    }else li.append(btn('Remove',()=>{const l=lists.find(x=>x.id===view);l.ids=l.ids.filter(i=>i!==s.id);saveLists();render()}));
+    return li;
+  });
+  $('list').replaceChildren(...items);
+  if(!items.length){const li=document.createElement('li');li.textContent=view==='all'?'No songs yet. Import some above.':'This playlist is empty. Add songs from “All songs”.';$('list').append(li)}
+}
+function play(id){
+  const s=songs.find(x=>x.id===id);if(!s)return;
+  cur=id;if(url)URL.revokeObjectURL(url);
+  url=URL.createObjectURL(s.blob);$('au').src=url;
+  $('au').play().catch(()=>say('Press play. If it does not start, this format is not supported.'));
+  $('now').textContent=s.name;
+  if('mediaSession' in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:s.name});
+  render();
+}
+function step(d){if(!queue.length)return;const i=queue.indexOf(cur);play(queue[(i+d+queue.length)%queue.length])}
+$('next').onclick=()=>step(1);$('prev').onclick=()=>step(-1);$('au').onended=()=>{if(rep==='Off'&&queue.indexOf(cur)===queue.length-1)return;step(1)};
+$('au').onplay=()=>document.body.classList.add('playing');
+$('au').onpause=()=>document.body.classList.remove('playing');
+let rep='All';
+$('rep').onclick=()=>{rep={All:'One',One:'Off',Off:'All'}[rep];$('au').loop=rep==='One';$('rep').textContent='Repeat: '+rep};
+if('mediaSession' in navigator){navigator.mediaSession.setActionHandler('nexttrack',()=>step(1));navigator.mediaSession.setActionHandler('previoustrack',()=>step(-1))}
+$('file').onchange=async e=>{
+  for(const f of e.target.files){
+    const s={id:Date.now().toString(36)+Math.random().toString(36).slice(2),name:f.name.replace(/\.[^.]+$/,''),blob:f};
+    songs.push(s);await put('songs',s);
+  }
+  e.target.value='';render();
+};
+$('make').onclick=()=>{
+  const n=$('name').value.trim();if(!n)return say('Enter a playlist name first');
+  const l={id:'p'+Date.now(),name:n,ids:[]};lists.push(l);view=l.id;$('name').value='';saveLists();render();
+};
+$('pl').onchange=e=>{view=e.target.value;render()};
+$('drop').onclick=()=>{lists=lists.filter(l=>l.id!==view);view='all';saveLists();render()};
+(async()=>{
+  try{
+    const o=indexedDB.open('apna-gaana',1);
+    o.onupgradeneeded=()=>{o.result.createObjectStore('songs',{keyPath:'id'});o.result.createObjectStore('meta')};
+    db=await req(o);
+    songs=await req(store('songs').getAll());
+    lists=await req(store('meta').get('lists'))||[];
+  }catch(e){db=null;say('This browser cannot save songs. They will be lost when you close the page.')}
+  render();
+})();
+</script>
+</body>
+</html>
